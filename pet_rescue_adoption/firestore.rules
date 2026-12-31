@@ -1,0 +1,48 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Adoption listings: anyone can read, only the owner can change them.
+    match /pets/{petId} {
+      allow read: if true;
+      allow create: if request.auth != null
+                    && request.resource.data.ownerId == request.auth.uid
+                    && request.resource.data.status == 'available';
+      allow update: if request.auth != null
+                    && resource.data.ownerId == request.auth.uid
+                    && request.resource.data.ownerId == resource.data.ownerId
+                    && request.resource.data.status in ['available', 'in_progress', 'adopted'];
+      allow delete: if request.auth != null
+                    && resource.data.ownerId == request.auth.uid;
+    }
+
+    // Adoption inquiries: only the pet's owner and the sender can read them.
+    match /adoption_inquiries/{inquiryId} {
+      allow read: if request.auth != null
+                  && (resource.data.senderId == request.auth.uid
+                      || resource.data.ownerId == request.auth.uid);
+      allow create: if request.auth != null
+                    && inquiryId == request.resource.data.petId + '_' + request.auth.uid
+                    && request.resource.data.senderId == request.auth.uid
+                    && get(/databases/$(database)/documents/pets/$(request.resource.data.petId)).data.ownerId == request.resource.data.ownerId
+                    && request.resource.data.ownerId != request.auth.uid
+                    && get(/databases/$(database)/documents/pets/$(request.resource.data.petId)).data.status == 'available';
+      allow update, delete: if false;
+    }
+
+    // Stray reports: anyone can read, only the reporter can change them.
+    match /stray_reports/{reportId} {
+      allow read: if true;
+      allow create: if request.auth != null
+                    && request.resource.data.reporterId == request.auth.uid
+                    && request.resource.data.status == 'reported';
+      allow update: if request.auth != null
+                    && resource.data.reporterId == request.auth.uid
+                    && request.resource.data.reporterId == resource.data.reporterId
+                    && request.resource.data.status in ['reported', 'in_progress', 'rescued'];
+      allow delete: if request.auth != null
+                    && resource.data.reporterId == request.auth.uid;
+    }
+  }
+}
